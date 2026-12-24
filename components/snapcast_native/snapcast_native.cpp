@@ -418,12 +418,20 @@ FLAC__StreamDecoderWriteStatus SnapcastNativeComponent::flac_write_cb_(
   if (self->is_cached_chunk_) {
     self->cached_blocks_ += frame->header.blocksize;
   }
-  uint8_t *pcm = static_cast<uint8_t *>(
-      realloc(self->pcm_chunk_.outData, self->pcm_chunk_.bytes + bytes));
-  if (pcm == nullptr) {
-    return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
+  size_t needed = self->pcm_chunk_.bytes + bytes;
+  if (needed > self->pcm_capacity_) {
+    size_t new_cap = self->pcm_capacity_ ? self->pcm_capacity_ * 2 : 8192;
+    while (new_cap < needed) {
+      new_cap *= 2;
+    }
+    uint8_t *pcm = static_cast<uint8_t *>(
+        realloc(self->pcm_chunk_.outData, new_cap));
+    if (pcm == nullptr) {
+      return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
+    }
+    self->pcm_chunk_.outData = pcm;
+    self->pcm_capacity_ = new_cap;
   }
-  self->pcm_chunk_.outData = pcm;
   for (size_t i = 0; i < frame->header.blocksize; i++) {
     self->pcm_chunk_.outData[self->pcm_chunk_.bytes + 4 * i] =
         static_cast<uint8_t>(buffer[0][i]);
@@ -551,7 +559,15 @@ void SnapcastNativeComponent::handle_wire_chunk_(
   if (codec == FLAC) {
     this->is_cached_chunk_ = true;
     this->cached_blocks_ = 0;
+    int64_t decode_start = esp_timer_get_time();
+    uint32_t decode_iters = 0;
     while (this->decoder_chunk_.bytes > 0) {
+      if (++decode_iters > 512 ||
+          (esp_timer_get_time() - decode_start) > 1000000) {
+        ESP_LOGW(TAG, "FLAC decode guard: %u bytes left after %u iters",
+                 (unsigned) this->decoder_chunk_.bytes, decode_iters);
+        break;
+      }
       if (FLAC__stream_decoder_process_single(this->flac_decoder_) == 0) {
         ESP_LOGW(TAG, "FLAC process_single failed");
         break;
@@ -592,6 +608,12 @@ void SnapcastNativeComponent::handle_wire_chunk_(
     free(this->pcm_chunk_.outData);
     this->pcm_chunk_.outData = nullptr;
     this->pcm_chunk_.bytes = 0;
+    this->pcm_capacity_ = 0;
+    if (this->decoder_chunk_.inData != nullptr) {
+      free(this->decoder_chunk_.inData);
+      this->decoder_chunk_.inData = nullptr;
+      this->decoder_chunk_.bytes = 0;
+    }
   } else if (codec == OPUS) {
     int samples_per_frame = opus_packet_get_samples_per_frame(
         this->decoder_chunk_.inData, sc_set->sr);

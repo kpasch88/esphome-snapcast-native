@@ -121,6 +121,7 @@ class SnapcastNativeComponent : public Component, public i2s_audio::I2SAudioOut 
   OpusDecoder *opus_decoder_{nullptr};
   decoderData_t decoder_chunk_{};
   decoderData_t pcm_chunk_{};  // FLAC decoded PCM output (outData / bytes)
+  size_t pcm_capacity_{0};
   pcm_chunk_message_t *pcm_data_{nullptr};
   bool is_cached_chunk_{false};
   uint32_t cached_blocks_{0};
