@@ -720,8 +720,9 @@ int SnapcastNativeComponent::process_data_() {
     if (parse_base_message(&parser, &base) != PARSER_OK) {
       return -1;
     }
-    base.received.sec = esp_timer_get_time() / 1000000;
-    base.received.usec = esp_timer_get_time() % 1000000;
+    int64_t recv_us = esp_timer_get_time();
+    base.received.sec = recv_us / 1000000;
+    base.received.usec = recv_us % 1000000;
 
     switch (base.type) {
       case SNAPCAST_MESSAGE_WIRE_CHUNK: {
