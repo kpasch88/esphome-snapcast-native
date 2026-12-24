@@ -557,6 +557,19 @@ void SnapcastNativeComponent::handle_wire_chunk_(
     codec_type_t codec, playerSetting_t *sc_set,
     wire_chunk_message_t *wire_chnk) {
   if (codec == FLAC) {
+    // A 20ms FLAC chunk is a few KB; an implausibly large size means the
+    // byte stream desynced. Do not hand it to the FLAC bitreader (frame_sync_
+    // would scan garbage for seconds and trip the Task wdt).
+    if (this->decoder_chunk_.inData == nullptr ||
+        this->decoder_chunk_.bytes == 0 ||
+        this->decoder_chunk_.bytes > 65536) {
+      ESP_LOGW(TAG, "Dropping implausible FLAC chunk: %u bytes",
+               (unsigned) this->decoder_chunk_.bytes);
+      free(this->decoder_chunk_.inData);
+      this->decoder_chunk_.inData = nullptr;
+      this->decoder_chunk_.bytes = 0;
+      return;
+    }
     this->is_cached_chunk_ = true;
     this->cached_blocks_ = 0;
     int64_t decode_start = esp_timer_get_time();
@@ -715,7 +728,14 @@ void SnapcastNativeComponent::time_sync_received_(base_message_t *base,
       netconn_set_recvtimeout(this->netconn_, this->timeout_us_ / 1000);
     }
   }
-  player_latency_insert(diff, (tdif + lat) / 2, trx);
+  // max_error is measurement uncertainty (~half client RTT), NOT the
+  // absolute clock offset. Passing (tdif + lat)/2 (~5.6e11us here because
+  // server uptime != ESP uptime) wrecks the Kalman filter covariance.
+  int64_t max_error = (tdif > 0 ? tdif : 1000) / 2;
+  if (max_error > 50000) {
+    max_error = 50000;
+  }
+  player_latency_insert(diff, max_error, trx);
   this->last_time_sync_ = now;
 
   if (this->received_codec_header_) {
