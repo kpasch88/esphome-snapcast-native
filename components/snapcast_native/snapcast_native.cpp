@@ -347,14 +347,17 @@ bool SnapcastNativeComponent::send_hello_() {
   int64_t now = esp_timer_get_time();
   base.sent.sec = now / 1000000;
   base.sent.usec = now - base.sent.sec * 1000000;
-  base.size = 0;
+  base.size = static_cast<uint32_t>(hello_size);
 
-  int rc = base_message_serialize(&base, hello_serialized, BASE_MESSAGE_SIZE);
+  // Base header goes in its own buffer — writing it into hello_serialized
+  // would overwrite the start of the JSON payload.
+  char base_buf[BASE_MESSAGE_SIZE];
+  int rc = base_message_serialize(&base, base_buf, BASE_MESSAGE_SIZE);
   if (rc == 0) {
-    rc = netconn_write(this->netconn_, hello_serialized, BASE_MESSAGE_SIZE,
+    rc = netconn_write(this->netconn_, base_buf, BASE_MESSAGE_SIZE,
                        NETCONN_COPY);
     if (rc == ERR_OK) {
-      rc = netconn_write(this->netconn_, hello_serialized, base.size,
+      rc = netconn_write(this->netconn_, hello_serialized, hello_size,
                          NETCONN_COPY);
     }
   }
@@ -363,7 +366,7 @@ bool SnapcastNativeComponent::send_hello_() {
     ESP_LOGW(TAG, "Failed to send hello: %d", rc);
     return false;
   }
-  ESP_LOGI(TAG, "sent hello message");
+  ESP_LOGI(TAG, "sent hello message (%u bytes JSON)", (unsigned) hello_size);
   return true;
 }
 
