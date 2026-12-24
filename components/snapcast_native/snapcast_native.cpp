@@ -419,22 +419,22 @@ FLAC__StreamDecoderWriteStatus SnapcastNativeComponent::flac_write_cb_(
     self->cached_blocks_ += frame->header.blocksize;
   }
   uint8_t *pcm = static_cast<uint8_t *>(
-      realloc(self->decoder_chunk_.outData, self->decoder_chunk_.bytes + bytes));
+      realloc(self->pcm_chunk_.outData, self->pcm_chunk_.bytes + bytes));
   if (pcm == nullptr) {
     return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
   }
-  self->decoder_chunk_.outData = pcm;
+  self->pcm_chunk_.outData = pcm;
   for (size_t i = 0; i < frame->header.blocksize; i++) {
-    self->decoder_chunk_.outData[self->decoder_chunk_.bytes + 4 * i] =
+    self->pcm_chunk_.outData[self->pcm_chunk_.bytes + 4 * i] =
         static_cast<uint8_t>(buffer[0][i]);
-    self->decoder_chunk_.outData[self->decoder_chunk_.bytes + 4 * i + 1] =
+    self->pcm_chunk_.outData[self->pcm_chunk_.bytes + 4 * i + 1] =
         static_cast<uint8_t>(buffer[0][i] >> 8);
-    self->decoder_chunk_.outData[self->decoder_chunk_.bytes + 4 * i + 2] =
+    self->pcm_chunk_.outData[self->pcm_chunk_.bytes + 4 * i + 2] =
         static_cast<uint8_t>(buffer[1][i]);
-    self->decoder_chunk_.outData[self->decoder_chunk_.bytes + 4 * i + 3] =
+    self->pcm_chunk_.outData[self->pcm_chunk_.bytes + 4 * i + 3] =
         static_cast<uint8_t>(buffer[1][i] >> 8);
   }
-  self->decoder_chunk_.bytes += bytes;
+  self->pcm_chunk_.bytes += bytes;
   sc->chkInFrames = frame->header.blocksize;
   return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
 }
@@ -566,7 +566,7 @@ void SnapcastNativeComponent::handle_wire_chunk_(
       wire_chnk->timestamp.usec = ts % 1000000ULL;
     }
     pcm_chunk_message_t *new_chunk = nullptr;
-    int32_t ret = allocate_pcm_chunk_memory(&new_chunk, this->decoder_chunk_.bytes);
+    int32_t ret = allocate_pcm_chunk_memory(&new_chunk, this->pcm_chunk_.bytes);
     sc_set->chkInFrames =
         FLAC__stream_decoder_get_blocksize(this->flac_decoder_);
     if (this->chk_in_frames_sent_ != sc_set->chkInFrames) {
@@ -575,11 +575,11 @@ void SnapcastNativeComponent::handle_wire_chunk_(
     }
     if (ret == 0 && new_chunk != nullptr && new_chunk->fragment->payload) {
       uint32_t frames =
-          this->decoder_chunk_.bytes / (sc_set->ch * (sc_set->bits / 8));
+          this->pcm_chunk_.bytes / (sc_set->ch * (sc_set->bits / 8));
       uint32_t offset = 0;
       for (uint32_t i = 0; i < frames; i++) {
         uint32_t sample;
-        memcpy(&sample, &this->decoder_chunk_.outData[offset], sizeof(uint32_t));
+        memcpy(&sample, &this->pcm_chunk_.outData[offset], sizeof(uint32_t));
         memcpy(&new_chunk->fragment->payload[offset], &sample,
                sizeof(uint32_t));
         offset += sizeof(uint32_t);
@@ -589,9 +589,9 @@ void SnapcastNativeComponent::handle_wire_chunk_(
     } else if (new_chunk != nullptr) {
       free_pcm_chunk(new_chunk);
     }
-    free(this->decoder_chunk_.outData);
-    this->decoder_chunk_.outData = nullptr;
-    this->decoder_chunk_.bytes = 0;
+    free(this->pcm_chunk_.outData);
+    this->pcm_chunk_.outData = nullptr;
+    this->pcm_chunk_.bytes = 0;
   } else if (codec == OPUS) {
     int samples_per_frame = opus_packet_get_samples_per_frame(
         this->decoder_chunk_.inData, sc_set->sr);
