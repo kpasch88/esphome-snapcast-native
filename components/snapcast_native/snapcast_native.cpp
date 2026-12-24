@@ -26,6 +26,11 @@ static const int HTTP_TASK_PRIORITY = 17;
 
 SnapcastNativeComponent *SnapcastNativeComponent::instance_ = nullptr;
 
+// Upstream uses a binary semaphore (no task ownership) because lock_i2s(true)
+// and lock_i2s(false) are called from different tasks. ESPHome's Mutex asserts
+// on cross-task unlock, so it cannot be used here.
+static SemaphoreHandle_t s_i2s_sem = nullptr;
+
 void SnapcastNativeComponent::setup() {
   instance_ = this;
   ESP_LOGI(TAG, "Starting native Snapcast client for %s:%u", this->host_.c_str(),
@@ -40,6 +45,10 @@ void SnapcastNativeComponent::setup() {
   }
 
   this->id_mutex_ = xSemaphoreCreateMutex();
+  s_i2s_sem = xSemaphoreCreateBinary();
+  if (s_i2s_sem != nullptr) {
+    xSemaphoreGive(s_i2s_sem);
+  }
   auto pin_cfg = this->parent_->get_pin_config();
   pin_cfg.dout = (gpio_num_t) this->dout_pin_;
   int ret = init_player(pin_cfg, this->parent_->get_port(),
@@ -64,14 +73,13 @@ void SnapcastNativeComponent::http_task_trampoline_(void *arg) {
 }
 
 bool SnapcastNativeComponent::i2s_lock_cb_(bool lock, TickType_t wait) {
-  if (instance_ == nullptr) {
+  if (s_i2s_sem == nullptr) {
     return false;
   }
   if (lock) {
-    return instance_->parent_->try_lock();
+    return xSemaphoreTake(s_i2s_sem, wait) == pdTRUE;
   }
-  instance_->parent_->unlock();
-  return true;
+  return xSemaphoreGive(s_i2s_sem) == pdTRUE;
 }
 
 void SnapcastNativeComponent::player_mute_cb_(bool mute) {
