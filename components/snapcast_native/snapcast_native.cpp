@@ -41,6 +41,7 @@ void SnapcastNativeComponent::setup() {
 
   this->id_mutex_ = xSemaphoreCreateMutex();
   auto pin_cfg = this->parent_->get_pin_config();
+  pin_cfg.dout = (gpio_num_t) this->dout_pin_;
   int ret = init_player(pin_cfg, this->parent_->get_port(),
                         &SnapcastNativeComponent::player_mute_cb_,
                         &SnapcastNativeComponent::player_state_cb_,

@@ -49,6 +49,7 @@ class SnapcastNativeComponent : public Component, public i2s_audio::I2SAudioOut 
     this->host_ = std::move(host);
     this->port_ = port;
   }
+  void set_dout_pin(int pin) { this->dout_pin_ = pin; }
 #ifdef USE_AUDIO_DAC
   void set_audio_dac(audio_dac::AudioDac *dac) { this->audio_dac_ = dac; }
 #endif
@@ -103,6 +104,7 @@ class SnapcastNativeComponent : public Component, public i2s_audio::I2SAudioOut 
   std::string name_{};
   std::string host_{};
   uint16_t port_{1704};
+  int dout_pin_{I2S_GPIO_UNUSED};
 #ifdef USE_AUDIO_DAC
   audio_dac::AudioDac *audio_dac_{nullptr};
 #endif

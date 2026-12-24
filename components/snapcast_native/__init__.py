@@ -1,3 +1,4 @@
+from esphome import pins
 import esphome.codegen as cg
 from esphome.components import audio_dac, i2s_audio
 from esphome.components.esp32 import (
@@ -13,6 +14,7 @@ DEPENDENCIES = ["esp32", "i2s_audio"]
 
 CONF_HOSTNAME = "hostname"
 CONF_AUDIO_DAC = "audio_dac"
+CONF_I2S_DOUT_PIN = "i2s_dout_pin"
 
 # Upstream CarlosDerSeher/snapclient master at time of writing
 UPSTREAM_GIT_VERSION = "a5b2f1ef7488c1e154aff695ba7e7cabecbef53b"
@@ -36,6 +38,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_NAME): cv.string,
             cv.Optional(CONF_HOSTNAME): cv.domain,
             cv.Optional(CONF_PORT, default=1704): cv.port,
+            cv.Required(CONF_I2S_DOUT_PIN): pins.internal_gpio_output_pin_number,
             cv.Optional(CONF_AUDIO_DAC): cv.use_id(audio_dac.AudioDac),
         }
     )
@@ -81,6 +84,7 @@ async def to_code(config):
         config.get(CONF_HOSTNAME, ""),
         config[CONF_PORT],
     ))
+    cg.add(var.set_dout_pin(config[CONF_I2S_DOUT_PIN]))
     if audio_dac_config := config.get(CONF_AUDIO_DAC):
         dac = await cg.get_variable(audio_dac_config)
         cg.add(var.set_audio_dac(dac))

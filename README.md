@@ -34,6 +34,7 @@ pooled PCM chunks and proper reconnect backoff.
      name: "Living Room"
      hostname: 192.168.0.20   # Snapcast server IP, or omit for mDNS
      port: 1704
+     i2s_dout_pin: GPIO11
      # audio_dac: my_dac      # optional
    ```
 
