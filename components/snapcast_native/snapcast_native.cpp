@@ -578,6 +578,18 @@ void SnapcastNativeComponent::handle_wire_chunk_(
       this->decoder_chunk_.bytes = 0;
       return;
     }
+    // Every FLAC wire chunk begins on a frame boundary (14-bit sync 0x3FFE).
+    // Reject corrupted chunks before feeding the bitreader: frame_sync_ could
+    // otherwise scan garbage for >5s and trip the Task wdt.
+    if ((this->decoder_chunk_.inData[0] != 0xFF) ||
+        ((this->decoder_chunk_.inData[1] & 0xFE) != 0xF8)) {
+      ESP_LOGW(TAG, "FLAC sync lost, dropping chunk (%u bytes)",
+               (unsigned) this->decoder_chunk_.bytes);
+      free(this->decoder_chunk_.inData);
+      this->decoder_chunk_.inData = nullptr;
+      this->decoder_chunk_.bytes = 0;
+      return;
+    }
     this->is_cached_chunk_ = true;
     this->cached_blocks_ = 0;
     int64_t decode_start = esp_timer_get_time();

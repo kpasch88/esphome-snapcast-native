@@ -51,8 +51,15 @@ async def to_code(config):
     # cJSON used by lightsnapcast and settings_manager
     include_builtin_idf_component("json")
 
+    # Patched upstream lightsnapcast shipped in this repo (tolerant resync
+    # threshold + empty-queue hysteresis) to survive normal Wi-Fi jitter.
+    add_idf_component(
+        name="lightsnapcast",
+        ref="main",
+        repo="https://github.com/kpasch88/esphome-snapcast-native.git",
+        path="idf_components/lightsnapcast",
+    )
     for name, path in [
-        ("lightsnapcast", "components/lightsnapcast"),
         ("libbuffer", "components/libbuffer"),
         ("libmedian", "components/libmedian"),
         ("timefilter", "components/timefilter"),
