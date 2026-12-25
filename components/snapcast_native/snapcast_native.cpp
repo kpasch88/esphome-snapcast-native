@@ -232,15 +232,13 @@ void SnapcastNativeComponent::before_receive_() {
 }
 
 int SnapcastNativeComponent::receive_data_() {
-  if (this->first_receive_) {
-    this->first_receive_ = false;
-  } else {
+  if (!this->first_receive_ && this->netbuf_ != nullptr) {
     netbuf_delete(this->netbuf_);
     this->netbuf_ = nullptr;
-    if (this->netbuf_rc_ != ERR_OK) {
-      return -1;
-    }
+    this->buf_start_ = nullptr;
+    this->buf_len_ = 0;
   }
+  this->first_receive_ = false;
 
   while (true) {
     this->before_receive_();
@@ -257,6 +255,8 @@ int SnapcastNativeComponent::receive_data_() {
         netbuf_delete(this->netbuf_);
         this->netbuf_ = nullptr;
       }
+      this->buf_start_ = nullptr;
+      this->buf_len_ = 0;
       continue;
     }
     break;
@@ -270,41 +270,44 @@ int SnapcastNativeComponent::fill_buffer_() {
       netbuf_first(this->netbuf_);
       this->first_netbuf_processed_ = true;
     } else if (netbuf_next(this->netbuf_) < 0) {
-      return -1;  // fetch new netbuf
+      return -1;  // no more pbufs in this netbuf
     }
     this->netbuf_rc_ = netbuf_data(
         this->netbuf_, reinterpret_cast<void **>(&this->buf_start_),
         &this->buf_len_);
-    if (this->netbuf_rc_ == ERR_OK && this->buf_len_ > 0) {
-      return 0;
+    if (this->netbuf_rc_ == ERR_OK) {
+      if (this->buf_len_ > 0) {
+        return 0;
+      }
+      continue;  // empty pbuf, try next
     }
-    if (this->netbuf_rc_ != ERR_OK) {
-      return -1;
-    }
+    return -1;
   }
 }
 
 int SnapcastNativeComponent::ensure_byte_() {
+  // Mirror upstream connection_ensure_byte(): iterate EVERY pbuf in the
+  // current netbuf via netbuf_next() before deleting it and fetching another.
+  // Deleting early silently drops bytes from multi-pbuf TCP segments,
+  // corrupting the FLAC stream.
   while (true) {
     if (this->buf_start_ != nullptr && this->buf_len_ > 0) {
       return 0;
     }
-    if (this->first_receive_ || this->netbuf_ != nullptr) {
-      if (this->receive_data_() != 0) {
-        return -1;
+    if (this->netbuf_ != nullptr && !this->first_receive_) {
+      if (this->fill_buffer_() == 0) {
+        return 0;
       }
-      this->first_netbuf_processed_ = false;
-    }
-    if (this->fill_buffer_() != 0) {
+      netbuf_delete(this->netbuf_);
+      this->netbuf_ = nullptr;
       this->buf_start_ = nullptr;
       this->buf_len_ = 0;
-      if (this->netbuf_ != nullptr) {
-        netbuf_delete(this->netbuf_);
-        this->netbuf_ = nullptr;
-      }
       this->first_receive_ = true;
-      continue;
     }
+    if (this->receive_data_() != 0) {
+      return -1;
+    }
+    this->first_netbuf_processed_ = false;
   }
 }
 
